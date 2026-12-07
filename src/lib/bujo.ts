@@ -132,21 +132,45 @@ export function dayTasks(date: string, tasks: Task[], today = dayKey()) {
   return out.sort((a, b) => (a.time ?? '99') < (b.time ?? '99') ? -1 : (a.time ?? '99') > (b.time ?? '99') ? 1 : a.task.order - b.task.order)
 }
 
+/** Length of the union of intervals (overlaps counted once) */
+export function unionMinutes(spans: [number, number][]) {
+  const sorted = spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])
+  let total = 0
+  let curA = -1
+  let curB = -1
+  for (const [a, b] of sorted) {
+    if (a > curB) {
+      total += curB - curA
+      curA = a
+      curB = b
+    } else curB = Math.max(curB, b)
+  }
+  return total + (curB - curA)
+}
+
+/** Minutes covered by a day's blocks of one kind, overlaps counted once */
+export function blockMinutes(blocks: JournalBlock[], kind: JournalBlock['kind']) {
+  return unionMinutes(blocks.filter((b) => b.kind === kind).map((b) => [hhmmToMin(b.start), hhmmToMin(b.end)] as [number, number]))
+}
+
 /** Focus minutes per role on a day + manual block totals */
 export function dayTime(date: string, d: { tasks: Task[]; entries: TimeEntry[]; roles: Role[]; journal?: Journal | null; categories?: TaskCategory[]; projects?: Project[] }) {
   const byRole = new Map<string, number>()
-  let focus = 0
+  const spans: [number, number][] = []
   for (const e of d.entries) {
     const c = clip(date, e.start, e.end)
     if (!c) continue
     const m = c[1] - c[0]
-    focus += m
+    spans.push(c)
     const t = d.tasks.find((x) => x.id === e.taskId)
     const key = d.categories ? (t ? taskCategory(t, d.categories, (id) => d.projects?.find((p) => p.id === id)?.defaultCategory) : '') : t?.roleId ?? ''
     byRole.set(key, (byRole.get(key) ?? 0) + m)
   }
+  const focus = unionMinutes(spans)
+  // overlapping blocks of one kind (a job left running while doing another) count once
   const byKind = new Map<JournalBlock['kind'], number>()
-  for (const b of d.journal?.blocks ?? []) byKind.set(b.kind, (byKind.get(b.kind) ?? 0) + Math.max(0, hhmmToMin(b.end) - hhmmToMin(b.start)))
+  const kinds = new Set((d.journal?.blocks ?? []).map((b) => b.kind))
+  for (const k of kinds) byKind.set(k, blockMinutes(d.journal?.blocks ?? [], k))
   const label = (id: string) => {
     const c = d.categories?.find((x) => x.id === id)
     if (c) return { name: `${c.icon} ${c.name}`, color: c.color }
@@ -196,7 +220,7 @@ export function monthData(month: string, d: { tasks: Task[]; entries: TimeEntry[
       mood: j?.mood,
       done: d.tasks.filter((t) => t.status === 'done' && t.doneAt && dayKey(new Date(t.doneAt)) === date).length,
       focus: dayTime(date, { tasks: d.tasks, entries: d.entries, roles: d.roles }).focus,
-      sleep: (j?.blocks ?? []).filter((b) => b.kind === 'sleep').reduce((s, b) => s + hhmmToMin(b.end) - hhmmToMin(b.start), 0),
+      sleep: blockMinutes(j?.blocks ?? [], 'sleep'),
       habitsDone: due.filter((h) => isHabitDone(h, logValue(d.logs, h, date))).length,
       habitsDue: due.length,
     })
