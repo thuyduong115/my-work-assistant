@@ -111,7 +111,7 @@ export interface HabitLog extends Base {
 /** A manual block on the bullet-journal timeline (sleep, class, meals…) */
 export interface JournalBlock {
   id: string
-  kind: 'sleep' | 'class' | 'work' | 'meal' | 'move' | 'sport' | 'fun' | 'other'
+  kind: 'sleep' | 'class' | 'work' | 'event' | 'meal' | 'move' | 'sport' | 'fun' | 'other'
   label: string
   start: string // HH:mm
   end: string // HH:mm, after start (split blocks that cross midnight)

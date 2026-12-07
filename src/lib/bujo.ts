@@ -11,6 +11,7 @@ export const BLOCK_KINDS: Record<JournalBlock['kind'], { label: string; icon: st
   sleep: { label: 'Ngủ', icon: '😴', color: '#6366f1' },
   class: { label: 'Học trên lớp', icon: '🏫', color: '#0ea5e9' },
   work: { label: 'Làm việc', icon: '💼', color: '#14b8a6' },
+  event: { label: 'Sự kiện', icon: '📅', color: '#e11d48' },
   meal: { label: 'Ăn uống', icon: '🍜', color: '#f59e0b' },
   move: { label: 'Di chuyển', icon: '🚌', color: '#94a3b8' },
   sport: { label: 'Thể thao', icon: '🏃', color: '#22c55e' },
