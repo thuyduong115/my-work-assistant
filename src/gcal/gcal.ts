@@ -270,45 +270,54 @@ function toRFC(date: string, min: number) {
 const LOG_DAYS = 30
 
 /**
- * Google Calendar as a log: only finished tasks, titled "<Project>: <Task>", placed at the
- * time they were actually worked on (timer sessions → the day's planned block → the
- * estimate ending when it was ticked). Older planned "✅" blocks are removed.
+ * Google Calendar as a log of time actually spent working (last 30 days):
+ * - every "Làm việc" (work) block you put on a bullet-journal day, titled with its label
+ * - every timer session on a task, merged when the same task continues within 10 minutes,
+ *   titled "<Project>: <Task>" whether or not the task is finished
+ * Older events made by the app (planned "✅" blocks, finished-task entries) are removed.
  */
 async function pushPlan() {
   const s = useGCal.getState()
   if (!s.exportEnabled) return
   const cal = encodeURIComponent(s.exportCalendarId || 'primary')
   const since = Date.now() - LOG_DAYS * 86_400_000
-  const all = (await db.tasks.toArray()).filter((t) => !t.deleted)
+  const sinceDay = dayKey(new Date(since))
+  const tasks = new Map((await db.tasks.toArray()).filter((t) => !t.deleted).map((t) => [t.id, t]))
   const projects = new Map((await db.projects.toArray()).filter((p) => !p.deleted).map((p) => [p.id, p.name]))
-  const entries = (await db.timeEntries.toArray()).filter((e) => !e.deleted && e.taskId && e.end > since)
-  const want = new Map<string, { title: string; start: string; end: string; taskId: string; note: string }>()
+  const want = new Map<string, { title: string; start: string; end: string; taskId?: string; note: string }>()
   const iso = (ms: number) => new Date(ms).toISOString()
 
-  for (const t of all) {
-    if (t.parentId || t.status !== 'done' || !t.doneAt || t.doneAt < since) continue
+  // 1. work blocks from the bullet journal
+  for (const j of await db.journal.toArray()) {
+    if (j.deleted || !j.id.startsWith('j-') || j.date < sinceDay) continue
+    for (const b of j.blocks ?? []) {
+      if (b.kind !== 'work') continue
+      want.set(`blk:${j.date}:${b.id}`, { title: b.label || 'Làm việc', start: toRFC(j.date, hhmmToMin(b.start)), end: toRFC(j.date, hhmmToMin(b.end)), note: 'Khối "Làm việc" trong Bullet Journal' })
+    }
+  }
+
+  // 2. timer sessions, per task (sub-steps count toward their parent)
+  const top = (id: string) => {
+    let t = tasks.get(id)
+    while (t?.parentId && tasks.get(t.parentId)) t = tasks.get(t.parentId)
+    return t
+  }
+  const entries = (await db.timeEntries.toArray()).filter((e) => !e.deleted && e.taskId && e.end > since && e.end - e.start >= 60_000).sort((a, b) => a.start - b.start)
+  const spans = new Map<string, [number, number][]>()
+  for (const e of entries) {
+    const t = top(e.taskId!)
+    if (!t) continue
+    const list = spans.get(t.id) ?? []
+    const last = list[list.length - 1]
+    if (last && e.start - last[1] <= 10 * 60_000) last[1] = Math.max(last[1], e.end)
+    else list.push([e.start, e.end])
+    spans.set(t.id, list)
+  }
+  for (const [taskId, list] of spans) {
+    const t = tasks.get(taskId)!
     const title = t.projectId && projects.get(t.projectId) ? `${projects.get(t.projectId)}: ${t.title}` : t.title
-    const ids = new Set([t.id, ...all.filter((c) => c.parentId === t.id).map((c) => c.id)])
-    const sessions = entries.filter((e) => ids.has(e.taskId!)).sort((a, b) => a.start - b.start)
-    const spans: [number, number][] = []
-    for (const e of sessions) {
-      const last = spans[spans.length - 1]
-      if (last && e.start - last[1] <= 10 * 60_000) last[1] = Math.max(last[1], e.end)
-      else spans.push([e.start, e.end])
-    }
-    const actual = Math.round(sessions.reduce((a, e) => a + (e.end - e.start), 0) / 60_000)
-    const note = `Đã xong ${new Date(t.doneAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} · ước lượng ${t.estimateMin}p${actual ? ` · thực tế ${actual}p` : ''}`
-    if (spans.length) {
-      for (const [a, b] of spans) want.set(`log:${t.id}:${a}`, { title, start: iso(a), end: iso(b), taskId: t.id, note })
-      continue
-    }
-    const doneDay = dayKey(new Date(t.doneAt))
-    const blocks = (t.plan ?? []).filter((b) => b.date === doneDay)
-    if (blocks.length) {
-      for (const b of blocks) want.set(`log:${t.id}:${b.date}:${b.start}`, { title, start: toRFC(b.date, hhmmToMin(b.start)), end: toRFC(b.date, hhmmToMin(b.start) + b.min), taskId: t.id, note })
-      continue
-    }
-    want.set(`log:${t.id}:done`, { title, start: iso(t.doneAt - Math.max(15, t.estimateMin) * 60_000), end: iso(t.doneAt), taskId: t.id, note })
+    for (const [a, b] of list)
+      want.set(`log:${taskId}:${a}`, { title, start: iso(a), end: iso(b), taskId, note: `Đếm giờ ${Math.round((b - a) / 60_000)} phút${t.status === 'done' ? ' · task đã xong' : ''}` })
   }
 
   // events we created earlier (past log + any old planned blocks ahead)
@@ -339,7 +348,7 @@ async function pushPlan() {
         start: { dateTime: w.start },
         end: { dateTime: w.end },
         reminders: { useDefault: false, overrides: [] },
-        extendedProperties: { private: { mwa: '1', key, taskId: w.taskId } },
+        extendedProperties: { private: { mwa: '1', key, ...(w.taskId ? { taskId: w.taskId } : {}) } },
       }),
     })
   }

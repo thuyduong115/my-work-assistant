@@ -59,7 +59,7 @@ It runs entirely in the browser as an installable PWA that works offline. You ca
 | | |
 |---|---|
 | **Supabase sync** | Offline-first sync between laptop and phone in near real time; the newer copy of a record wins. |
-| **Google Calendar** | Imports your events and avoids them when scheduling. Writes **finished** work back as `Project: Task` at the time you actually worked on it, turning the calendar into a log. See [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md). |
+| **Google Calendar** | Imports your events and avoids them when scheduling. Writes the time you actually worked back to it — your *Làm việc* (work) blocks from the bullet journal and every timer session as `Project: Task` — turning the calendar into a work log. See [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md). |
 | **Reminders** | Notifications before planned blocks, a deadline digest and ritual prompts while the app is open. |
 | **Backup** | JSON export and import, a trash bin and a sync health check. |
 

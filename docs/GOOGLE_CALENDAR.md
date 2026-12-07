@@ -17,5 +17,5 @@ Không muốn nhập lại trên mỗi thiết bị: thêm biến `VITE_GOOGLE_C
 ## Hoạt động thế nào
 
 - **Lấy về**: sự kiện 7 ngày trước → 60 ngày tới từ các lịch bạn chọn; hiện ở trang Lịch (ô sọc), Hôm nay, Agenda; bộ xếp lịch tự động **không xếp task trùng giờ bận**.
-- **Ghi lại (nhật ký)**: chỉ những task **đã xong** (30 ngày gần nhất) được ghi thành sự kiện `<Project>: <Task>`, đúng khoảng thời gian bạn đã làm (phiên bấm giờ → block đã xếp trong ngày hoàn thành → thời gian ước lượng kết thúc lúc tick xong), không có nhắc. Sửa/bỏ hoàn thành task → sự kiện tự cập nhật/xoá. Sự kiện do app tạo được đánh dấu riêng nên không bị lấy ngược về.
+- **Ghi lại (nhật ký thời gian đã làm, 30 ngày gần nhất)**: (1) mọi khối **Làm việc** bạn thêm vào dòng thời gian của Bullet Journal, lấy đúng tên khối; (2) mọi **phiên đếm giờ** gắn với task, tiêu đề `<Project>: <Task>`, gộp các phiên cùng task cách nhau ≤ 10 phút — kể cả khi task chưa xong. Không có nhắc. Sửa/xoá khối hoặc phiên → sự kiện tự cập nhật/xoá. Sự kiện do app tạo được đánh dấu riêng nên không bị lấy ngược về.
 - Đồng bộ khi mở app, khi quay lại tab, 15 phút/lần và 15 giây sau khi bạn sửa. Google chỉ cấp quyền ~1 giờ mỗi lần → khi hết hạn, bấm nút **Làm mới Google** trên thanh trên cùng (tài khoản được chọn sẵn).
