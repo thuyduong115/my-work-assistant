@@ -49,6 +49,8 @@ interface GState {
   exportCalendarId: string
   events: GEvent[]
   lastSync?: number
+  /** what the last sync wrote to Google */
+  lastPush?: PushStats
   status: 'idle' | 'syncing' | 'error' | 'need-auth'
   error?: string
   set: (p: Partial<Omit<GState, 'set'>>) => void
@@ -237,7 +239,7 @@ async function pullEvents() {
       const q = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', ...(pageToken ? { pageToken } : {}) })
       const r = await api<{ items: ApiEvent[]; nextPageToken?: string }>(`/calendars/${encodeURIComponent(calId)}/events?${q}`)
       for (const e of r.items) {
-        if (e.status === 'cancelled' || e.extendedProperties?.private?.mwa) continue // skip our own task blocks
+        if (e.status === 'cancelled' || e.extendedProperties?.private?.mwa) continue // skip events the app wrote (any version)
         const allDay = !!e.start.date
         out.push({
           id: e.id,
@@ -276,7 +278,27 @@ const LOG_DAYS = 30
  *   titled "<Project>: <Task>" whether or not the task is finished
  * Older events made by the app (planned "✅" blocks, finished-task entries) are removed.
  */
-async function pushPlan() {
+/** All events the app wrote with a given marker version in a time window */
+async function listOwn(cal: string, marker: string, timeMin: string, timeMax: string) {
+  const out: ApiEvent[] = []
+  let pageToken: string | undefined
+  do {
+    const q = new URLSearchParams({ privateExtendedProperty: `mwa=${marker}`, timeMin, timeMax, singleEvents: 'true', showDeleted: 'false', maxResults: '250', ...(pageToken ? { pageToken } : {}) })
+    const r = await api<{ items: ApiEvent[]; nextPageToken?: string }>(`/calendars/${cal}/events?${q}`)
+    out.push(...r.items.filter((e) => e.status !== 'cancelled'))
+    pageToken = r.nextPageToken
+  } while (pageToken)
+  return out
+}
+
+export interface PushStats {
+  created: number
+  updated: number
+  deleted: number
+  at: number
+}
+
+async function pushPlan(): Promise<PushStats | undefined> {
   const s = useGCal.getState()
   if (!s.exportEnabled) return
   const cal = encodeURIComponent(s.exportCalendarId || 'primary')
@@ -320,23 +342,29 @@ async function pushPlan() {
       want.set(`log:${taskId}:${a}`, { title, start: iso(a), end: iso(b), taskId, note: `Đếm giờ ${Math.round((b - a) / 60_000)} phút${t.status === 'done' ? ' · task đã xong' : ''}` })
   }
 
-  // events we created earlier (past log + any old planned blocks ahead)
+  const stats: PushStats = { created: 0, updated: 0, deleted: 0, at: Date.now() }
+
+  // events from earlier app versions (marker mwa=1: planned "✅" blocks, finished-task entries):
+  // remove them all, over a wide window. New events use mwa=2, which old versions never see.
+  for (const e of await listOwn(cal, '1', iso(Date.now() - 120 * 86_400_000), addDays(new Date(), 120).toISOString())) {
+    await api(`/calendars/${cal}/events/${e.id}`, { method: 'DELETE' })
+    stats.deleted++
+  }
+
   const have = new Map<string, ApiEvent>()
-  let pageToken: string | undefined
-  do {
-    const q = new URLSearchParams({ privateExtendedProperty: 'mwa=1', timeMin: iso(since - 86_400_000), timeMax: addDays(new Date(), PUSH_DAYS + 1).toISOString(), singleEvents: 'true', maxResults: '250', ...(pageToken ? { pageToken } : {}) })
-    const r = await api<{ items: ApiEvent[]; nextPageToken?: string }>(`/calendars/${cal}/events?${q}`)
-    for (const e of r.items) if (e.status !== 'cancelled') have.set(e.extendedProperties?.private?.key ?? e.id, e)
-    pageToken = r.nextPageToken
-  } while (pageToken)
+  for (const e of await listOwn(cal, '2', iso(since - 86_400_000), addDays(new Date(), PUSH_DAYS + 1).toISOString())) have.set(e.extendedProperties?.private?.key ?? e.id, e)
 
   for (const [key, e] of have) {
     const w = want.get(key)
     if (!w || e.colorId) {
       await api(`/calendars/${cal}/events/${e.id}`, { method: 'DELETE' })
       have.delete(key)
+      stats.deleted++
     } else if (e.summary !== w.title || new Date(e.start.dateTime ?? 0).toISOString() !== new Date(w.start).toISOString() || new Date(e.end.dateTime ?? 0).toISOString() !== new Date(w.end).toISOString())
+    {
       await api(`/calendars/${cal}/events/${e.id}`, { method: 'PATCH', body: JSON.stringify({ summary: w.title, start: { dateTime: w.start }, end: { dateTime: w.end } }) })
+      stats.updated++
+    }
   }
   for (const [key, w] of want) {
     if (have.has(key)) continue
@@ -348,10 +376,12 @@ async function pushPlan() {
         start: { dateTime: w.start },
         end: { dateTime: w.end },
         reminders: { useDefault: false, overrides: [] },
-        extendedProperties: { private: { mwa: '1', key, ...(w.taskId ? { taskId: w.taskId } : {}) } },
+        extendedProperties: { private: { mwa: '2', key, ...(w.taskId ? { taskId: w.taskId } : {}) } },
       }),
     })
+    stats.created++
   }
+  return stats
 }
 
 let running: Promise<void> | null = null
@@ -368,8 +398,8 @@ export function syncGcal(interactive = false): Promise<void> {
       // re-plan around the fresh busy time before pushing blocks back to Google
       const { runSchedule } = await import('@/lib/autoSchedule')
       if (useSettings.getState().autoSchedule) await runSchedule()
-      await pushPlan()
-      useGCal.getState().set({ status: 'idle', lastSync: Date.now() })
+      const pushed = await pushPlan()
+      useGCal.getState().set({ status: 'idle', lastSync: Date.now(), ...(pushed ? { lastPush: pushed } : {}) })
     } catch (e) {
       const msg = (e as Error).message
       useGCal.getState().set(msg === 'NEED_AUTH' ? { status: 'need-auth' } : { status: 'error', error: msg })

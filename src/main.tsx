@@ -11,7 +11,17 @@ import { ErrorBoundary, reloadOnce } from './components/ErrorBoundary'
 void seed().finally(() => {
   if (!location.hash.startsWith('#/mini')) void initSync()
 })
-registerSW({ immediate: true })
+// Look for a new version every 30 minutes and whenever the tab comes back, so a device
+// left open doesn't keep running (and syncing with) old code. autoUpdate reloads the page.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return
+    const check = () => void reg.update().catch(() => undefined)
+    setInterval(check, 30 * 60_000)
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
+  },
+})
 // a page chunk from an older deploy is gone → load the new version
 window.addEventListener('vite:preloadError', (e) => {
   if (reloadOnce('preload error')) e.preventDefault()

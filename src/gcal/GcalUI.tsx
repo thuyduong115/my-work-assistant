@@ -120,12 +120,31 @@ export function GcalSettings() {
                     : g.status === 'error'
                       ? `Lỗi: ${g.error}`
                       : g.lastSync
-                        ? `Đồng bộ lúc ${new Date(g.lastSync).toLocaleTimeString('vi-VN')} · ${g.events.length} sự kiện`
+                        ? `Đồng bộ lúc ${new Date(g.lastSync).toLocaleTimeString('vi-VN')} · lấy về ${g.events.length} sự kiện${g.lastPush ? ` · ghi lên: +${g.lastPush.created} mới, ${g.lastPush.updated} sửa, −${g.lastPush.deleted} xoá` : ''}`
                         : 'Sẵn sàng'}
               </div>
             </div>
             <Button size="sm" variant="outline" disabled={busy || g.status === 'syncing'} onClick={() => run(() => syncGcal(true), 'Đã đồng bộ Google Calendar')}>
               <RefreshCw className={g.status === 'syncing' ? 'animate-spin' : ''} /> Đồng bộ
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || g.status === 'syncing'}
+              title="Xoá mọi sự kiện kiểu cũ do app tạo, rồi ghi lại khối Làm việc + phiên đếm giờ"
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await syncGcal(true)
+                  const st = useGCal.getState()
+                  if (st.status === 'error') toast.error(st.error ?? 'Lỗi đồng bộ')
+                  else if (st.lastPush) toast.success('Đã dọn & đồng bộ Google Calendar', { description: `+${st.lastPush.created} mới · ${st.lastPush.updated} sửa · −${st.lastPush.deleted} xoá` })
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              Dọn & đồng bộ lại
             </Button>
             <Button size="sm" variant="ghost" onClick={disconnect}>
               <LogOut /> Ngắt kết nối
