@@ -5,11 +5,14 @@ import './index.css'
 import App from './App'
 import { seed } from './db/db'
 import { initSync } from './sync/sync'
+import { startPrefsSync } from './sync/prefs'
 import { ErrorBoundary, reloadOnce } from './components/ErrorBoundary'
 
 // seed first so default rows can never land on top of freshly pulled ones
 void seed().finally(() => {
-  if (!location.hash.startsWith('#/mini')) void initSync()
+  if (location.hash.startsWith('#/mini')) return
+  startPrefsSync()
+  void initSync()
 })
 // Look for a new version every 30 minutes and whenever the tab comes back, so a device
 // left open doesn't keep running (and syncing with) old code. autoUpdate reloads the page.

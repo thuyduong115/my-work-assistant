@@ -168,6 +168,8 @@ export interface Journal extends Base {
   /** meta rows only */
   goals?: LongGoal[]
   categories?: TaskCategory[]
+  /** meta row 'meta-settings': your settings, synced to the account */
+  prefs?: Record<string, unknown>
   /** monthly review */
   good?: string
   improve?: string

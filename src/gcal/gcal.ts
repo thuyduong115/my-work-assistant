@@ -220,6 +220,7 @@ interface ApiEvent {
   status?: string
   summary?: string
   htmlLink?: string
+  description?: string
   start: { dateTime?: string; date?: string }
   end: { dateTime?: string; date?: string }
   transparency?: string
@@ -232,6 +233,8 @@ async function pullEvents() {
   const timeMin = addDays(new Date(), -PULL_PAST_DAYS).toISOString()
   const timeMax = addDays(new Date(), PULL_FUTURE_DAYS).toISOString()
   const out: GEvent[] = []
+  // our log events that lost their hidden marker (recognised by the description we write)
+  const orphans: { calId: string; e: ApiEvent }[] = []
   for (const calId of s.selected) {
     const cal = s.calendars.find((c) => c.id === calId)
     let pageToken: string | undefined
@@ -240,6 +243,10 @@ async function pullEvents() {
       const r = await api<{ items: ApiEvent[]; nextPageToken?: string }>(`/calendars/${encodeURIComponent(calId)}/events?${q}`)
       for (const e of r.items) {
         if (e.status === 'cancelled' || e.extendedProperties?.private?.mwa) continue // skip events the app wrote (any version)
+        if (/My Work Assistant/.test(e.description ?? '')) {
+          if (e.start.dateTime && !(e.summary ?? '').startsWith('✅')) orphans.push({ calId, e })
+          continue
+        }
         const allDay = !!e.start.date
         out.push({
           id: e.id,
@@ -258,6 +265,23 @@ async function pullEvents() {
     } while (pageToken)
   }
   s.set({ events: out })
+  if (orphans.length) await adoptOrphans(orphans)
+}
+
+/**
+ * Work-log events written by the app but missing their marker: they really happened, so put
+ * them back into the bullet journal as "Làm việc" blocks and re-mark them so the log manages
+ * them again (no duplicates on the next push).
+ */
+async function adoptOrphans(orphans: { calId: string; e: ApiEvent }[]) {
+  const map = new Map<string, ApiEvent>()
+  for (const { calId, e } of orphans) {
+    const date = dayKey(new Date(e.start.dateTime!))
+    const key = `blk:${date}:g-${e.id}`
+    map.set(key, e)
+    await api(`/calendars/${encodeURIComponent(calId)}/events/${e.id}`, { method: 'PATCH', body: JSON.stringify({ extendedProperties: { private: { mwa: '2', key } } }) }).catch(() => undefined)
+  }
+  await restoreBlocksFromGoogle(map)
 }
 
 // ---------- push ----------

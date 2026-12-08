@@ -73,7 +73,7 @@ function AISection() {
   }
 
   return (
-    <Section id="ai" icon={<Bot />} title="AI tách task" desc="Dùng API miễn phí. Key chỉ lưu trên trình duyệt của bạn (không đồng bộ, không gửi đi đâu khác ngoài nhà cung cấp AI).">
+    <Section id="ai" icon={<Bot />} title="AI tách task" desc="Dùng API miễn phí. Key lưu trên trình duyệt; khi đăng nhập đồng bộ, key và mọi cài đặt được lưu vào tài khoản (chỉ bạn đọc được) — thiết bị khác chỉ cần đăng nhập, không phải nhập lại.">
       <div className="grid gap-4">
         <div className="grid gap-2 sm:grid-cols-4">
           {(['gemini', 'groq', 'openrouter', 'none'] as AIProvider[]).map((k) => (
@@ -166,7 +166,7 @@ function SyncSection() {
   }
 
   return (
-    <Section id="sync" icon={<Cloud />} title="Đồng bộ Supabase" desc="Dùng trên nhiều thiết bị (laptop, điện thoại). Dữ liệu vẫn lưu offline trên máy, tự đồng bộ khi có mạng.">
+    <Section id="sync" icon={<Cloud />} title="Đồng bộ Supabase" desc="Dùng trên nhiều thiết bị (laptop, điện thoại). Dữ liệu và cài đặt (key AI, giờ làm việc, Pomodoro, nhắc nhở, giao diện, lịch Google) theo tài khoản; vẫn lưu offline trên máy, tự đồng bộ khi có mạng.">
       <div className="grid gap-4">
         <details className="rounded-lg border p-3 text-sm" open={!configured}>
           <summary className="cursor-pointer font-medium">Hướng dẫn cài đặt (5 phút, miễn phí)</summary>
