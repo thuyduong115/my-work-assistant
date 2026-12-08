@@ -2,9 +2,9 @@ import { DEFAULT_GOOGLE_CLIENT_ID } from '@/config'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { addDays } from 'date-fns'
-import { db } from '@/db/db'
+import { db, put } from '@/db/db'
 import { dayKey, hhmmToMin } from '@/lib/utils'
-import type { PlanBlock } from '@/db/types'
+import type { JournalBlock, PlanBlock } from '@/db/types'
 import { useSettings } from '@/stores/settings'
 
 /** Google Calendar integration — 100% in the browser via Google Identity Services */
@@ -291,6 +291,34 @@ async function listOwn(cal: string, marker: string, timeMin: string, timeMax: st
   return out
 }
 
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+
+/** Put back journal "Làm việc" blocks that still exist as our Google events but were lost locally */
+async function restoreBlocksFromGoogle(have: Map<string, ApiEvent>) {
+  const byDay = new Map<string, JournalBlock[]>()
+  for (const [key, e] of have) {
+    const m = /^blk:(\d{4}-\d{2}-\d{2}):(.+)$/.exec(key)
+    if (!m || !e.start.dateTime || !e.end.dateTime) continue
+    const [, date, id] = m
+    const start = new Date(e.start.dateTime)
+    const end = new Date(e.end.dateTime)
+    const list = byDay.get(date) ?? []
+    list.push({ id, kind: 'work', label: e.summary ?? 'Làm việc', start: hhmm(start), end: dayKey(end) > date ? '24:00' : hhmm(end) })
+    byDay.set(date, list)
+  }
+  let restored = 0
+  for (const [date, blocks] of byDay) {
+    const j = await db.journal.get(`j-${date}`)
+    const live = j && !j.deleted ? j : undefined
+    const known = new Set([...(live?.blocks ?? []).map((b) => b.id), ...(live?.removed ?? [])])
+    const missing = blocks.filter((b) => !known.has(b.id))
+    if (!missing.length) continue
+    await put('journal', { id: `j-${date}`, date, blocks: [...(live?.blocks ?? []), ...missing].sort((a, b) => (a.start < b.start ? -1 : 1)) })
+    restored += missing.length
+  }
+  return restored
+}
+
 export interface PushStats {
   created: number
   updated: number
@@ -308,6 +336,13 @@ async function pushPlan(): Promise<PushStats | undefined> {
   const projects = new Map((await db.projects.toArray()).filter((p) => !p.deleted).map((p) => [p.id, p.name]))
   const want = new Map<string, { title: string; start: string; end: string; taskId?: string; note: string }>()
   const iso = (ms: number) => new Date(ms).toISOString()
+
+  const have = new Map<string, ApiEvent>()
+  for (const e of await listOwn(cal, '2', iso(since - 86_400_000), addDays(new Date(), PUSH_DAYS + 1).toISOString())) have.set(e.extendedProperties?.private?.key ?? e.id, e)
+
+  // 0. a "Làm việc" event whose block vanished from the journal without being deleted there
+  //    (e.g. overwritten by a stale device) is put back into the journal, not removed from Google
+  await restoreBlocksFromGoogle(have)
 
   // 1. work blocks from the bullet journal
   for (const j of await db.journal.toArray()) {
@@ -350,9 +385,6 @@ async function pushPlan(): Promise<PushStats | undefined> {
     await api(`/calendars/${cal}/events/${e.id}`, { method: 'DELETE' })
     stats.deleted++
   }
-
-  const have = new Map<string, ApiEvent>()
-  for (const e of await listOwn(cal, '2', iso(since - 86_400_000), addDays(new Date(), PUSH_DAYS + 1).toISOString())) have.set(e.extendedProperties?.private?.key ?? e.id, e)
 
   for (const [key, e] of have) {
     const w = want.get(key)
