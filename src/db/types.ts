@@ -189,6 +189,8 @@ export interface Journal extends Base {
   eveningAt?: number
   /** study sessions of the day */
   studies?: StudyLog[]
+  /** ids of blocks / bullets / study sessions deleted here (so a sync merge keeps them gone) */
+  removed?: string[]
   /** times the focus guard caught you leaving the tab */
   distractions?: number
 }

@@ -4,6 +4,7 @@ import type { EntityTable } from 'dexie'
 import { db, onLocalChange } from '@/db/db'
 import { TABLES, type Base, type TableName } from '@/db/types'
 import { useSettings } from '@/stores/settings'
+import { isDayRow, mergeJournal } from './merge'
 
 type Status = 'off' | 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline'
 
@@ -108,8 +109,16 @@ async function doSync() {
           if (!TABLES.includes(row.kind as TableName)) continue
           const t = table(row.kind as TableName)
           const local = await t.get(row.id)
+          const remote = { ...(row.data as object), id: row.id, updatedAt: row.updated_at, deleted: row.deleted ? 1 : 0 } as Base & Record<string, unknown>
+          // A day of the bullet journal edited on this device before it saw another device's
+          // edit: merge both instead of letting one copy overwrite the other.
+          if (local && local.dirty && isDayRow(row.kind, row.id) && !row.deleted && !local.deleted && local.updatedAt !== row.updated_at) {
+            const merged = mergeJournal(local as never, remote as never)
+            await t.put({ ...merged, updatedAt: Math.max(local.updatedAt, row.updated_at) + 1, dirty: 1 } as Base & Record<string, unknown>)
+            continue
+          }
           if (local && local.updatedAt >= row.updated_at) continue
-          await t.put({ ...(row.data as object), id: row.id, updatedAt: row.updated_at, deleted: row.deleted ? 1 : 0, dirty: 0 })
+          await t.put({ ...remote, dirty: 0 })
         }
       })
       maxSeen = data[data.length - 1].server_updated

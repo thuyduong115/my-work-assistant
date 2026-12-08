@@ -190,7 +190,7 @@ function BlockDialog({ date, block, startMin, onClose }: { date: string; block?:
               variant="ghost"
               className="mr-auto text-destructive"
               onClick={async () => {
-                await updateJournal(date, (j) => ({ blocks: (j?.blocks ?? []).filter((b) => b.id !== block.id) }))
+                await updateJournal(date, (j) => ({ blocks: (j?.blocks ?? []).filter((b) => b.id !== block.id), removed: [...(j?.removed ?? []), block.id] }))
                 onClose()
               }}
             >
@@ -579,7 +579,7 @@ export function BujoPage({ date, narrow }: { date: string; narrow?: boolean }) {
                     <li key={b.id} className="group flex items-baseline gap-2">
                       <span className={cn('w-4 shrink-0 text-center font-mono font-bold', b.kind === 'idea' && 'text-amber-500', b.kind === 'event' && 'text-sky-500')}>{BULLET_MARK[b.kind]}</span>
                       <span className="min-w-0 flex-1 text-[0.95rem] leading-snug">{b.text}</span>
-                      <button type="button" aria-label="Xoá" onClick={() => void updateJournal(date, (j) => ({ bullets: (j?.bullets ?? []).filter((x) => x.id !== b.id) }))} className="no-print opacity-0 group-hover:opacity-100">
+                      <button type="button" aria-label="Xoá" onClick={() => void updateJournal(date, (j) => ({ bullets: (j?.bullets ?? []).filter((x) => x.id !== b.id), removed: [...(j?.removed ?? []), b.id] }))} className="no-print opacity-0 group-hover:opacity-100">
                         <X className="size-3.5 text-muted-foreground" />
                       </button>
                     </li>

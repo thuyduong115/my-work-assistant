@@ -62,7 +62,7 @@ export async function removeStudy(date: string, id: string) {
   const cur = await db.journal.get(journalId(date))
   const log = cur?.studies?.find((s) => s.id === id)
   if (!cur || !log) return
-  await saveJournal(date, { studies: (cur.studies ?? []).filter((s) => s.id !== id) })
+  await saveJournal(date, { studies: (cur.studies ?? []).filter((s) => s.id !== id), removed: [...(cur.removed ?? []), id] })
   if (log.units) {
     const c = await db.courses.get(log.courseId)
     if (c) await put('courses', { id: c.id, doneUnits: Math.max(0, (c.doneUnits ?? 0) - log.units) })
