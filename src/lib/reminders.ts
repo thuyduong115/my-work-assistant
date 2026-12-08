@@ -185,6 +185,17 @@ export function useLaunchParams() {
     // sign-in redirects (?code=…) are handled by Supabase; don't strip them
     if (q.has('code') || q.has('error_description')) return
     const ui = useUI.getState()
+    // settings sent from another device by QR code
+    if (q.get('settings')) {
+      void import('@/sync/prefs').then(({ importPrefsCode }) => {
+        if (confirm('Nhận cài đặt (key AI, Supabase, giờ làm việc…) từ máy khác?')) {
+          if (importPrefsCode(q.get('settings')!)) toast.success('Đã nhận cài đặt từ máy khác')
+          else toast.error('Mã cài đặt không đúng')
+        }
+      })
+      history.replaceState(null, '', location.pathname + location.hash)
+      return
+    }
     const action = q.get('action')
     const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n')
     if (action === 'capture') ui.openCapture()

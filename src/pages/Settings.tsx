@@ -10,6 +10,7 @@ import { SUPABASE_SQL } from '@/sync/schema'
 import { cn } from '@/lib/utils'
 import { GcalSettings } from '@/gcal/GcalUI'
 import { SyncHealth, Trash } from '@/components/SyncTools'
+import { TransferSettings } from '@/components/TransferSettings'
 import { showNotification } from '@/lib/reminders'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -350,6 +351,7 @@ function SyncSection() {
           </div>
         )}
         {session && <SyncHealth />}
+        <TransferSettings />
       </div>
     </Section>
   )

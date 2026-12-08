@@ -2,7 +2,7 @@ import { liveQuery } from 'dexie'
 import { db } from '@/db/db'
 import { useSettings, type Settings } from '@/stores/settings'
 import { useGCal } from '@/gcal/gcal'
-import { syncNow, useSync } from './sync'
+import { initSync, syncNow, useSync } from './sync'
 
 /**
  * Settings follow your account: a "meta-settings" row (synced like any other record)
@@ -63,17 +63,26 @@ export function startPrefsSync() {
   started = true
   if (!getAt() && hasOwnSetup()) setAt(1)
 
-  // after each sync: upload ours if newer, or take the account's if newer
+  // signing in on a device means "use my account's settings here"
+  let preferAccount = false
+  let lastUser: string | undefined = useSync.getState().session?.user.id
+  // after each sync: take the account's settings when they are newer (or on a tie, or right
+  // after signing in), otherwise upload ours if they are newer
   let lastSync = 0
   useSync.subscribe(async (st) => {
+    const user = st.session?.user.id
+    if (user && user !== lastUser) preferAccount = true
+    lastUser = user
     if (st.status !== 'idle' || !st.lastSync || st.lastSync === lastSync) return
     lastSync = st.lastSync
     const row = (await db.journal.get(ROW_ID)) as { updatedAt: number; prefs?: Prefs; dirty: 0 | 1 } | undefined
     const at = getAt()
-    if (row?.prefs && row.updatedAt > at) {
+    const differs = row?.prefs && JSON.stringify(row.prefs) !== JSON.stringify(collect())
+    if (row?.prefs && (row.updatedAt > at || (preferAccount && differs) || (row.updatedAt === at && differs))) {
       apply(row.prefs)
       setAt(row.updatedAt)
     } else if (at > 0 && (!row || row.updatedAt < at)) await write(at)
+    preferAccount = false
   })
 
   // a change pulled from another device while the app is open
@@ -107,4 +116,43 @@ export function startPrefsSync() {
   }
   useSettings.subscribe(check)
   useGCal.subscribe(check)
+}
+
+/* ---------- move settings to another device without the server (QR code / pasted code) ---------- */
+
+type Transfer = { v: 1; supabase?: { url: string; anonKey: string }; prefs: Prefs }
+
+const b64url = (str: string) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const unb64url = (b: string) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+
+/** Everything another device needs, including how to reach Supabase */
+export function exportPrefsCode() {
+  const p = collect()
+  const { templates: _t, ...settings } = p.settings // templates can be large; they sync via the account
+  const t: Transfer = { v: 1, supabase: useSettings.getState().supabase, prefs: { settings, gcal: p.gcal } }
+  return b64url(JSON.stringify(t))
+}
+
+export const transferLink = (code: string) => `${location.origin}${location.pathname}?settings=${code}`
+
+/** Apply a code from another device; returns false when it can't be read */
+export function importPrefsCode(raw: string) {
+  const code = raw.trim().replace(/^.*[?&]settings=/, '').replace(/[&#].*$/, '')
+  let t: Transfer
+  try {
+    t = JSON.parse(unb64url(code)) as Transfer
+  } catch {
+    return false
+  }
+  if (t?.v !== 1 || !t.prefs) return false
+  apply(t.prefs)
+  const cur = useSettings.getState().supabase
+  if (t.supabase?.url && t.supabase.anonKey && (t.supabase.url !== cur.url || t.supabase.anonKey !== cur.anonKey)) {
+    useSettings.getState().set({ supabase: t.supabase })
+    setTimeout(() => void initSync(), 0)
+  }
+  const now = Date.now()
+  setAt(now)
+  void write(now)
+  return true
 }
