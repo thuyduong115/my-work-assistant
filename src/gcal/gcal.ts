@@ -361,6 +361,20 @@ async function pushPlan(): Promise<PushStats | undefined> {
   const want = new Map<string, { title: string; start: string; end: string; taskId?: string; note: string }>()
   const iso = (ms: number) => new Date(ms).toISOString()
 
+  let crossDeleted = 0
+  // the log lives in ONE calendar: remove our events from any other writable calendar
+  // (left there when the target calendar was changed, or by a device set to another one)
+  const target = s.exportCalendarId || 'primary'
+  const targetIds = new Set([target, ...(target === 'primary' ? s.calendars.filter((c) => c.primary).map((c) => c.id) : [])])
+  for (const c of s.calendars.filter((c) => c.canWrite && !targetIds.has(c.id) && !(c.primary && target === 'primary'))) {
+    const other = encodeURIComponent(c.id)
+    for (const marker of ['2', '1'])
+      for (const e of await listOwn(other, marker, iso(Date.now() - 120 * 86_400_000), addDays(new Date(), 120).toISOString()).catch(() => [] as ApiEvent[])) {
+        await api(`/calendars/${other}/events/${e.id}`, { method: 'DELETE' }).catch(() => undefined)
+        crossDeleted++
+      }
+  }
+
   const have = new Map<string, ApiEvent>()
   for (const e of await listOwn(cal, '2', iso(since - 86_400_000), addDays(new Date(), PUSH_DAYS + 1).toISOString())) have.set(e.extendedProperties?.private?.key ?? e.id, e)
 
@@ -401,7 +415,7 @@ async function pushPlan(): Promise<PushStats | undefined> {
       want.set(`log:${taskId}:${a}`, { title, start: iso(a), end: iso(b), taskId, note: `Đếm giờ ${Math.round((b - a) / 60_000)} phút${t.status === 'done' ? ' · task đã xong' : ''}` })
   }
 
-  const stats: PushStats = { created: 0, updated: 0, deleted: 0, at: Date.now() }
+  const stats: PushStats = { created: 0, updated: 0, deleted: crossDeleted, at: Date.now() }
 
   // events from earlier app versions (marker mwa=1: planned "✅" blocks, finished-task entries):
   // remove them all, over a wide window. New events use mwa=2, which old versions never see.
