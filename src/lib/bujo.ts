@@ -61,7 +61,7 @@ const taskColor = (t: Task | undefined, projects: Project[], roles: Role[]) =>
 /** Timeline rows: what was planned (task blocks, Google events) and what happened (focus sessions, manual blocks) */
 export function timeline(date: string, d: { tasks: Task[]; entries: TimeEntry[]; projects: Project[]; roles: Role[]; events: GEvent[]; journal?: Journal | null }) {
   const planned: Seg[] = []
-  for (const t of topTasks(d.tasks))
+  for (const t of topTasks(d.tasks).filter((x) => x.status !== 'done'))
     for (const [i, b] of (t.plan ?? []).entries())
       if (b.date === date) {
         const s = hhmmToMin(b.start)

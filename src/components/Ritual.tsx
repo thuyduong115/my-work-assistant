@@ -226,6 +226,22 @@ function Evening({ step, setStep, done }: { step: number; setStep: (n: number) =
   const [win, setWin] = useState('')
   const [note, setNote] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const projects = useProjects()
+  const [planning, setPlanning] = useState(false)
+  const tomorrowPlan = all
+    .filter((t) => !t.deleted && t.status !== 'done')
+    .flatMap((t) => (t.plan ?? []).filter((b) => b.date === tomorrow).map((b) => ({ t, b })))
+    .sort((a, b) => a.b.start.localeCompare(b.b.start))
+  const replan = async () => {
+    setPlanning(true)
+    try {
+      const { runSchedule } = await import('@/lib/autoSchedule')
+      await runSchedule()
+      toast.success('Đã xếp lịch cho mấy ngày tới')
+    } finally {
+      setPlanning(false)
+    }
+  }
 
   useEffect(() => {
     if (loaded || journal === undefined) return
@@ -250,7 +266,7 @@ function Evening({ step, setStep, done }: { step: number; setStep: (n: number) =
 
   return (
     <>
-      <Steps n={3} cur={step} />
+      <Steps n={4} cur={step} />
       {step === 0 && (
         <div className="grid gap-3">
           <h3 className="font-semibold">1. Hôm nay bạn đã…</h3>
@@ -311,8 +327,39 @@ function Evening({ step, setStep, done }: { step: number; setStep: (n: number) =
         </div>
       )}
       {step === 2 && (
+        <div className="grid gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">3. Lịch ngày mai</h3>
+            <Button size="sm" variant="soft" onClick={replan} disabled={planning}>
+              {planning ? <Loader2 className="animate-spin" /> : <Sparkles />} Xếp lại
+            </Button>
+          </div>
+          {tomorrowPlan.length === 0 ? (
+            <p className="rounded-xl bg-muted/60 p-4 text-sm text-muted-foreground">Ngày mai chưa có block nào. Bấm “Xếp lại” để xếp lịch cho mai và mấy ngày tới.</p>
+          ) : (
+            <div className="grid max-h-[45vh] gap-1.5 overflow-y-auto">
+              {tomorrowPlan.map(({ t, b }, k) => {
+                const p = projects.find((x) => x.id === t.projectId)
+                return (
+                  <div key={t.id + k} className="flex items-center gap-3 rounded-lg border px-2.5 py-2">
+                    <span className="w-24 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                      {b.start} · {fmtMin(b.min)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{t.title}</div>
+                      {p && <div className="truncate text-xs text-muted-foreground">{p.name}</div>}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">Lịch hôm nay giữ nguyên; app chỉ xếp cho mai và vài ngày tới.</p>
+        </div>
+      )}
+      {step === 3 && (
         <div className="grid gap-4">
-          <h3 className="font-semibold">3. Nhìn lại</h3>
+          <h3 className="font-semibold">4. Nhìn lại</h3>
           <div>
             <Label>Hôm nay thế nào?</Label>
             <Scale value={mood} onChange={setMood} icons={MOOD} labels={['Tệ', 'Không ổn', 'Bình thường', 'Tốt', 'Tuyệt']} />
@@ -331,7 +378,7 @@ function Evening({ step, setStep, done }: { step: number; setStep: (n: number) =
         <Button variant="ghost" onClick={() => setStep(step - 1)} disabled={step === 0}>
           <ChevronLeft /> Quay lại
         </Button>
-        {step < 2 ? (
+        {step < 3 ? (
           <Button onClick={() => setStep(step + 1)}>
             Tiếp <ChevronRight />
           </Button>

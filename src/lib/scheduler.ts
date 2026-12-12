@@ -22,6 +22,8 @@ export interface ScheduleOptions {
   breakMin?: number
   /** projects that are paused or done: their tasks are not planned */
   skipProjects?: Set<string>
+  /** days whose existing plan is kept as is (today, once it has a plan); nothing new goes there */
+  frozenDays?: Set<string>
 }
 
 export interface ScheduleResult {
@@ -168,18 +170,25 @@ export function schedule(all: Task[], entries: TimeEntry[], opts: ScheduleOption
     } else flexible.push(t)
   }
 
+  const frozen = opts.frozenDays ?? new Set<string>()
   const jobs: Job[] = flexible.map((t) => {
     const hard = t.deadline ?? null
     const early = hard && opts.bufferPct > 0 && hard > dayKey(addDays(now, 2)) ? dayKey(addDays(fromDayKey(hard), -1)) : hard
+    // blocks already on a frozen day stay exactly where they are
+    const kept = (t.plan ?? []).filter((b) => frozen.has(b.date) && b.date >= today)
+    for (const b of kept) {
+      occupy(b.date, hhmmToMin(b.start), b.min)
+      used.set(b.date, (used.get(b.date) ?? 0) + b.min)
+    }
     return {
       task: t,
-      rem: remainingOf(t),
+      rem: Math.max(0, remainingOf(t) - kept.reduce((s, b) => s + b.min, 0)),
       from: t.scheduledDate && t.scheduledDate > today ? t.scheduledDate : today,
       target: early,
       hard,
       debt: 0,
       weight: PRIORITY_W[t.priority] + Math.min(t.postponeCount || 0, 4) * 0.5,
-      blocks: [],
+      blocks: [...kept],
     }
   })
 
@@ -198,7 +207,7 @@ export function schedule(all: Task[], entries: TimeEntry[], opts: ScheduleOption
 
   for (let i = 0; i < days.length; i++) {
     const d = days[i]
-    let left = dayCap(d)
+    let left = frozen.has(d) ? 0 : dayCap(d)
     if (left < MIN_CHUNK) {
       for (const j of jobs) if (j.target && j.rem > 0 && j.from <= d && d <= j.target) j.debt += j.rem / Math.max(1, workDaysUntil(i, j.target))
       continue

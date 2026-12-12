@@ -573,7 +573,11 @@ export default function Settings() {
             Tự động xếp lịch
           </label>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Label>Xếp trước (ngày)</Label>
+            <Input type="number" min={1} max={7} value={s.planDays} onChange={(e) => s.set({ planDays: Math.min(7, Math.max(1, +e.target.value || 3)) })} />
+          </div>
           <div>
             <Label>Làm tối đa / ngày (phút)</Label>
             <Input type="number" min={30} step={30} value={s.dailyCapMin} onChange={(e) => s.set({ dailyCapMin: Math.max(30, +e.target.value || 300) })} />
@@ -588,7 +592,7 @@ export default function Settings() {
           </div>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Lịch tự động rải việc theo nhịp tới deadline: việc còn xa chỉ được vài buổi ~45 phút, việc sát hạn được ưu tiên và dồn thêm; giờ rảnh không cần thiết sẽ được để trống.
+          Lịch tự động chỉ xếp cho mấy ngày tới; lịch hôm nay giữ nguyên khi đã có (bấm “Xếp lịch tự động” ở Lịch để xếp lại cả hôm nay). Việc được rải theo nhịp tới deadline: việc còn xa chỉ được vài buổi ~45 phút, việc sát hạn được ưu tiên và dồn thêm; giờ rảnh không cần thiết sẽ được để trống.
         </p>
       </Section>
 

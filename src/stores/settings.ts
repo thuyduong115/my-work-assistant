@@ -34,6 +34,8 @@ export interface Settings {
   dailyCapMin: number
   maxTasksPerDay: number
   breakMin: number
+  /** how many days ahead the planner places blocks (today is kept once planned) */
+  planDays: number
   reminders: Reminders
   /** warn when leaving the tab during a focus session */
   focusGuard: { enabled: boolean; graceSec: number }
@@ -73,6 +75,7 @@ export const useSettings = create<Settings>()(
       dailyCapMin: 300,
       maxTasksPerDay: 4,
       breakMin: 10,
+      planDays: 3,
       reminders: { enabled: true, beforeMin: 10, deadlines: true, rituals: true, morning: '07:30', evening: '21:30' },
       focusGuard: { enabled: true, graceSec: 30 },
       templates: [],

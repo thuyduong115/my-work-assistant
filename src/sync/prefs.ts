@@ -14,7 +14,7 @@ import { initSync, syncNow, useSync } from './sync'
 const ROW_ID = 'meta-settings'
 const AT_KEY = 'mwa-prefs-at'
 
-const SETTINGS_KEYS = ['theme', 'accent', 'workHours', 'bufferPct', 'autoSchedule', 'maxBlockMin', 'ai', 'pomodoro', 'dailyGoalMin', 'dailyCapMin', 'maxTasksPerDay', 'breakMin', 'reminders', 'focusGuard', 'templates'] as const
+const SETTINGS_KEYS = ['theme', 'accent', 'workHours', 'bufferPct', 'autoSchedule', 'maxBlockMin', 'ai', 'pomodoro', 'dailyGoalMin', 'dailyCapMin', 'maxTasksPerDay', 'breakMin', 'planDays', 'reminders', 'focusGuard', 'templates'] as const
 const GCAL_KEYS = ['clientId', 'selected', 'exportEnabled', 'exportCalendarId'] as const
 
 type Prefs = { settings: Partial<Settings>; gcal: Record<string, unknown> }

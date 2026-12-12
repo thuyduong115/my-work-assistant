@@ -545,7 +545,7 @@ export default function Calendar() {
     setBusy(true)
     try {
       if (reset) await putMany('tasks', tasks.filter((t) => t.pinned && t.status !== 'done').map((t) => ({ id: t.id, pinned: false })))
-      const r = await runSchedule()
+      const r = await runSchedule({ force: true })
       if (r.risks.length) toast.warning(`Đã xếp lịch · ${r.risks.length} task có nguy cơ trễ hạn`, { description: 'Xem danh sách bên trái hoặc thêm giờ làm việc trong Cài đặt.' })
       else toast.success('Đã xếp lịch tự động', { description: `${r.changed} task được cập nhật theo deadline & ước lượng.` })
     } finally {
