@@ -37,8 +37,8 @@ export default function Projects() {
               onChange={setFilter}
               options={[
                 { value: 'active', label: `Đang chạy (${projects.filter((p) => p.status === 'active').length})` },
-                { value: 'paused', label: 'Tạm dừng' },
-                { value: 'done', label: 'Xong' },
+                { value: 'paused', label: `Tạm dừng (${projects.filter((p) => p.status === 'paused').length})` },
+                { value: 'done', label: `Xong (${projects.filter((p) => p.status === 'done').length})` },
               ]}
             />
             <Button variant="outline" onClick={() => useUI.getState().setTemplates(true)}>

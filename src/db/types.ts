@@ -28,6 +28,8 @@ export interface Project extends Base {
   description?: string
   /** checklist category its tasks get unless a task picks its own */
   defaultCategory?: string
+  /** deadline the auto status (Xong / Tạm dừng when overdue) was applied for */
+  autoStatusFor?: string
   createdAt: number
 }
 

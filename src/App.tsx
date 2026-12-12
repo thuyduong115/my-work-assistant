@@ -15,6 +15,7 @@ import { useLaunchParams, useReminders } from '@/lib/reminders'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MiniTimer, useTimerEngine } from '@/components/Timer'
 import { useAutoSchedule } from '@/lib/autoSchedule'
+import { useProjectAutoStatus } from '@/lib/projectStatus'
 import { usePip } from '@/stores/pip'
 import { applyTheme, useSettings } from '@/stores/settings'
 import { onLocalChange } from '@/db/db'
@@ -111,6 +112,7 @@ function Main() {
   useGcalSync()
   useTimerEngine()
   useAutoSchedule()
+  useProjectAutoStatus()
   useReminders()
   useLaunchParams()
   const pip = usePip((s) => s.win)
