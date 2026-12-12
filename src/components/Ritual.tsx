@@ -3,12 +3,11 @@ import { addDays, getDay } from 'date-fns'
 import confetti from 'canvas-confetti'
 import { Check, ChevronLeft, ChevronRight, Loader2, Moon, NotebookPen, Sparkles, Sun } from 'lucide-react'
 import { toast } from 'sonner'
-import { useHabitLogs, useHabits, useJournal, useJournals, useTasks, useTimeEntries } from '@/db/hooks'
+import { useHabitLogs, useHabits, useJournal, useJournals, useProjects, useTasks, useTimeEntries } from '@/db/hooks'
 import { postpone, saveJournal, toggleDone, updateTask } from '@/db/actions'
 import type { Task } from '@/db/types'
 import { aiConfig, aiDailyPlan } from '@/ai/ai'
-import { todayView } from '@/lib/selectors'
-import { topTasks } from '@/lib/scheduler'
+import { rankSuggestions, todayView } from '@/lib/selectors'
 import { focusByDay, habitActiveOn } from '@/lib/stats'
 import { isHabitDone } from '@/lib/habits'
 import { cn, dayKey, fmtDay, fmtMin } from '@/lib/utils'
@@ -85,24 +84,17 @@ function Morning({ step, setStep, done }: { step: number; setStep: (n: number) =
   }, [journal, loaded])
 
   const leftovers = [...v.overdue, ...v.missed]
-  const candidates = useMemo(() => {
-    const todayIds = new Set(v.items.map((i) => i.task.id))
-    return topTasks(all)
-      .filter((t) => t.status !== 'done')
-      .sort((a, b) => {
-        const ta = todayIds.has(a.id) ? 0 : 1
-        const tb = todayIds.has(b.id) ? 0 : 1
-        if (ta !== tb) return ta - tb
-        return (a.deadline ?? '9') < (b.deadline ?? '9') ? -1 : (a.deadline ?? '9') > (b.deadline ?? '9') ? 1 : 0
-      })
-      .slice(0, 20)
-  }, [all, v.items])
+  const projects = useProjects()
+  const candidates = useMemo(() => rankSuggestions(all, today, new Set(projects.filter((p) => p.status !== 'active').map((p) => p.id))).slice(0, 20).map((x) => x.task), [all, today, projects])
   const cap = capacityToday()
   const plannedMin = v.items.reduce((s, i) => s + (i.task.plan?.find((b) => b.date === today)?.min ?? i.task.estimateMin), 0)
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 3 ? p : [...p, id]))
   const aiPick = async () => {
-    if (!aiConfig().ready) return toast.error('Cần API key AI', { description: 'Cài đặt → AI' })
+    if (!aiConfig().ready) {
+      setPicked(candidates.slice(0, 3).map((t) => t.id))
+      return toast('Đã chọn theo lịch & deadline', { description: 'Thêm key AI (Cài đặt → AI) để AI cân nhắc kỹ hơn.' })
+    }
     setBusy(true)
     try {
       const summary = candidates.map((t) => `- ${t.title} | ưu tiên ${t.priority} | ${t.estimateMin}p | deadline ${t.deadline ?? 'không'} | dời ${t.postponeCount} lần`).join('\n')

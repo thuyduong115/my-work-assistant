@@ -56,3 +56,40 @@ export function subCounts(all: Task[]) {
   }
   return m
 }
+
+/**
+ * Rank open top-level tasks for "what to do today", consistent with the planner:
+ * overdue first, then what the plan put on today (earliest first), then by how close the
+ * deadline is, priority and how often it was postponed. Returns tasks with a short reason.
+ */
+export function rankSuggestions(all: Task[], today = dayKey(), inactiveProjects?: Set<string>) {
+  const W = { urgent: 4, high: 3, medium: 2, low: 1 } as const
+  const days = (d: string) => Math.round((new Date(`${d}T00:00`).getTime() - new Date(`${today}T00:00`).getTime()) / 86_400_000)
+  return topTasks(all)
+    .filter((t) => t.status !== 'done' && !(t.projectId && inactiveProjects?.has(t.projectId)))
+    .map((t) => {
+      const block = t.plan?.find((b) => b.date === today)
+      const left = t.deadline ? days(t.deadline) : null
+      let score = W[t.priority] * 5 + Math.min(t.postponeCount || 0, 5) * 3
+      const why: string[] = []
+      if (left !== null && left < 0) {
+        score += 100
+        why.push(`quá hạn ${-left} ngày`)
+      } else if (left !== null && left <= 7) {
+        score += (8 - left) * 6
+        why.push(left === 0 ? 'hạn hôm nay' : `còn ${left} ngày`)
+      }
+      if (block) {
+        score += 50 - hhmmToMinSafe(block.start) / 60
+        why.push(`lịch ${block.start}`)
+      }
+      if ((t.postponeCount || 0) >= 2) why.push(`đã dời ${t.postponeCount} lần`)
+      return { task: t, score, why: why.join(' · ') || (t.priority === 'urgent' || t.priority === 'high' ? 'ưu tiên cao' : 'nên làm sớm') }
+    })
+    .sort((a, b) => b.score - a.score)
+}
+
+const hhmmToMinSafe = (s: string) => {
+  const [h, m] = s.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}

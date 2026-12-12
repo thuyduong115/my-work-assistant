@@ -10,7 +10,7 @@ import type { Task } from '@/db/types'
 import { aiConfig, aiDailyPlan } from '@/ai/ai'
 import { parseDate, parseDuration } from '@/ai/fallback'
 import { actualMinutes } from '@/lib/scheduler'
-import { todayView, subCounts } from '@/lib/selectors'
+import { rankSuggestions, todayView, subCounts } from '@/lib/selectors'
 import { activityByDay, focusByDay, streak } from '@/lib/stats'
 import { useSchedule } from '@/lib/autoSchedule'
 import { dayKey, fmtClock, fmtMin } from '@/lib/utils'
@@ -104,13 +104,22 @@ function AITop3({ tasks }: { tasks: Task[] }) {
     }
   })
   const [busy, setBusy] = useState(false)
+  const projects = useProjects()
   const openTask = useUI((s) => s.openTask)
   const openRitual = useUI((s) => s.openRitual)
   const journal = useJournal(dayKey())
   const open = tasks.filter((t) => t.status !== 'done')
   const chosen = (journal?.top3 ?? []).map((id) => tasks.find((t) => t.id === id)).filter(Boolean) as Task[]
   const run = async () => {
-    if (!aiConfig().ready) return toast.error('Cần API key AI', { description: 'Cài đặt → AI (Gemini miễn phí)' })
+    if (!aiConfig().ready) {
+      // no AI key: same ranking as the planner (overdue, today's plan, near deadlines, postponed)
+      const inactive = new Set(projects.filter((p) => p.status !== 'active').map((p) => p.id))
+      const top = rankSuggestions(tasks, dayKey(), inactive).slice(0, 3)
+      const d = { date: dayKey(), top3: top.map((x) => ({ title: x.task.title, why: x.why })), message: 'Gợi ý theo lịch và deadline — thêm key AI (Cài đặt → AI) để có nhận xét kỹ hơn.' }
+      localStorage.setItem(key, JSON.stringify(d))
+      setData(d)
+      return
+    }
     setBusy(true)
     try {
       const summary = open
