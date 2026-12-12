@@ -37,4 +37,32 @@ create trigger items_touch before insert or update on public.items
 do $$ begin
   alter publication supabase_realtime add table public.items;
 exception when duplicate_object then null; end $$;
+
+-- lịch sử: giữ mọi phiên bản cũ của các trang Bullet Journal (khôi phục được khi lỡ bị ghi đè)
+create table if not exists public.items_history (
+  user_id uuid not null,
+  id text not null,
+  kind text not null,
+  data jsonb not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  saved_at timestamptz not null default now()
+);
+create index if not exists items_history_lookup on public.items_history (user_id, id, saved_at desc);
+alter table public.items_history enable row level security;
+drop policy if exists "own history" on public.items_history;
+create policy "own history" on public.items_history for select using (auth.uid() = user_id);
+
+create or replace function public.items_keep_history() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.items_history (user_id, id, kind, data, updated_at, deleted)
+  values (old.user_id, old.id, old.kind, old.data, old.updated_at, old.deleted);
+  return null;
+end $$;
+
+drop trigger if exists items_keep_history on public.items;
+create trigger items_keep_history after update on public.items
+  for each row when (old.kind = 'journal' and old.data is distinct from new.data)
+  execute function public.items_keep_history();
 `

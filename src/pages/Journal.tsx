@@ -23,6 +23,7 @@ import { tapHabit } from './Habits'
 import { MOOD } from '@/components/Ritual'
 import { AppIcon } from '@/components/AppIcon'
 import { ThemeDecor, ThemePicker, themeProps, useMonthTheme } from '@/components/BujoTheme'
+import { JournalHistory } from '@/components/JournalHistory'
 import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
@@ -819,6 +820,7 @@ export default function JournalPage() {
               {spread ? <Columns2 /> : <Square />} {spread ? '2 trang' : '1 trang'}
             </Button>
           )}
+          <JournalHistory date={date} />
           <ThemePicker month={date.slice(0, 7)} />
           <Button size="sm" variant={hand ? 'soft' : 'ghost'} onClick={() => setHand(!hand)} title="Chữ viết tay">
             <Type /> Viết tay

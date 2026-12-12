@@ -1,6 +1,15 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Course, Habit, HabitLog, Journal, Project, Role, Task, TimeEntry, TableName, Base } from './types'
 
+export interface Snapshot {
+  sid?: number
+  rowId: string
+  at: number
+  /** why it was taken: 'edit' | 'sync' | 'merge' | 'restore' */
+  reason: string
+  data: Record<string, unknown>
+}
+
 export class AppDB extends Dexie {
   roles!: EntityTable<Role, 'id'>
   projects!: EntityTable<Project, 'id'>
@@ -10,6 +19,8 @@ export class AppDB extends Dexie {
   habitLogs!: EntityTable<HabitLog, 'id'>
   journal!: EntityTable<Journal, 'id'>
   courses!: EntityTable<Course, 'id'>
+  /** local-only history of bullet-journal days (never synced) */
+  snapshots!: EntityTable<Snapshot, 'sid'>
 
   constructor() {
     super('my-work-assistant')
@@ -23,6 +34,7 @@ export class AppDB extends Dexie {
     })
     this.version(2).stores({ journal: 'id, date, dirty, updatedAt' })
     this.version(3).stores({ courses: 'id, status, dirty, updatedAt' })
+    this.version(4).stores({ snapshots: '++sid, rowId, at' })
   }
 }
 
@@ -57,6 +69,7 @@ export async function put<T extends TableName>(table: T, rec: Partial<Row<T>> & 
   const existing = await t.get(rec.id)
   const next = { ...(existing ?? { deleted: 0 }), ...rec, updatedAt: Date.now(), dirty: 1 } as Base &
     Record<string, unknown>
+  if (table === 'journal' && existing) await snapshotDay(existing, next, 'edit')
   await t.put(next)
   notify()
   return next as unknown as Row<T>
@@ -102,4 +115,31 @@ export async function seed() {
   }
   localStorage.setItem('mwa-seeded', '1')
   notify()
+}
+
+/* ---------- bullet-journal day history (local, never synced) ---------- */
+
+const LISTS = ['blocks', 'bullets', 'studies'] as const
+const itemIds = (row: Record<string, unknown> | undefined) => new Set(LISTS.flatMap((k) => ((row?.[k] as { id: string }[] | undefined) ?? []).map((x) => x.id)))
+const hasContent = (row: Record<string, unknown>) => itemIds(row).size > 0 || ['score', 'mood', 'note', 'win', 'title'].some((k) => row[k] !== undefined)
+
+/**
+ * Keep the previous version of a bullet-journal day before it changes — always when the
+ * change drops blocks/bullets/study sessions, otherwise at most every 10 minutes. Up to
+ * 60 versions per day are kept on this device.
+ */
+export async function snapshotDay(prev: Record<string, unknown>, next: Record<string, unknown> | undefined, reason: string) {
+  const id = String(prev.id ?? '')
+  if (!id.startsWith('j-') || prev.deleted || !hasContent(prev)) return
+  const before = itemIds(prev)
+  const after = itemIds(next)
+  const drops = [...before].some((x) => !after.has(x))
+  const last = await db.snapshots.where('rowId').equals(id).last()
+  if (!drops && last && Date.now() - last.at < 10 * 60_000) return
+  const data = { ...prev }
+  delete data.dirty
+  if (last && JSON.stringify(last.data) === JSON.stringify(data)) return
+  await db.snapshots.add({ rowId: id, at: Date.now(), reason, data })
+  const all = await db.snapshots.where('rowId').equals(id).sortBy('at')
+  if (all.length > 60) await db.snapshots.bulkDelete(all.slice(0, all.length - 60).map((x) => x.sid!))
 }

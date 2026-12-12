@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient, type Session, type RealtimeChannel } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import type { EntityTable } from 'dexie'
-import { db, onLocalChange } from '@/db/db'
+import { db, onLocalChange, snapshotDay } from '@/db/db'
 import { TABLES, type Base, type TableName } from '@/db/types'
 import { useSettings } from '@/stores/settings'
 import { isDayRow, mergeJournal } from './merge'
@@ -104,7 +104,7 @@ async function doSync() {
         .range(from, from + 999)
       if (error) throw error
       if (!data?.length) break
-      await db.transaction('rw', TABLES.map((t) => db[t]), async () => {
+      await db.transaction('rw', [...TABLES.map((t) => db[t]), db.snapshots], async () => {
         for (const row of data) {
           if (!TABLES.includes(row.kind as TableName)) continue
           const t = table(row.kind as TableName)
@@ -118,6 +118,7 @@ async function doSync() {
             continue
           }
           if (local && local.updatedAt >= row.updated_at) continue
+          if (local && isDayRow(row.kind, row.id)) await snapshotDay(local, remote, 'sync')
           await t.put({ ...remote, dirty: 0 })
         }
       })
@@ -132,6 +133,9 @@ async function doSync() {
       const dirty = await t.where('dirty').equals(1).toArray()
       for (let i = 0; i < dirty.length; i += 500) {
         const chunk = dirty.slice(i, i + 500)
+        // Bullet-journal days: read the server's copy and merge before writing, so a device
+        // with an incomplete local copy can never replace a fuller day on the server.
+        if (name === 'journal') await mergeWithServer(sb, chunk)
         const rows = chunk.map((r) => ({
           user_id: userId,
           id: r.id,
@@ -163,6 +167,25 @@ async function doSync() {
             ? 'Anon key không hợp lệ — kiểm tra lại Project URL / anon key trong Cài đặt → Đồng bộ.'
             : msg,
     })
+  }
+}
+
+async function mergeWithServer(sb: SupabaseClient, chunk: (Base & Record<string, unknown>)[]) {
+  const ids = chunk.filter((r) => isDayRow('journal', r.id) && !r.deleted).map((r) => r.id)
+  if (!ids.length) return
+  const { data, error } = await sb.from('items').select('id,data,updated_at,deleted').in('id', ids)
+  if (error) throw error
+  const server = new Map((data ?? []).map((x) => [x.id as string, x]))
+  for (const [i, r] of chunk.entries()) {
+    const sv = server.get(r.id)
+    if (!sv || sv.deleted || !isDayRow('journal', r.id)) continue
+    const remote = { ...(sv.data as object), id: r.id, updatedAt: sv.updated_at as number }
+    const merged = mergeJournal(r as never, remote as never)
+    const changed = JSON.stringify({ ...merged, updatedAt: 0, dirty: 0 }) !== JSON.stringify({ ...r, updatedAt: 0, dirty: 0 })
+    if (!changed && r.updatedAt >= (sv.updated_at as number)) continue
+    const next = { ...merged, updatedAt: Math.max(r.updatedAt, sv.updated_at as number) + 1, dirty: 1, deleted: 0 } as Base & Record<string, unknown>
+    await table('journal').put(next)
+    chunk[i] = next
   }
 }
 
