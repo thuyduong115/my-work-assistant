@@ -573,6 +573,23 @@ export default function Settings() {
             Tự động xếp lịch
           </label>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div>
+            <Label>Làm tối đa / ngày (phút)</Label>
+            <Input type="number" min={30} step={30} value={s.dailyCapMin} onChange={(e) => s.set({ dailyCapMin: Math.max(30, +e.target.value || 300) })} />
+          </div>
+          <div>
+            <Label>Số việc khác nhau tối đa / ngày</Label>
+            <Input type="number" min={1} max={10} value={s.maxTasksPerDay} onChange={(e) => s.set({ maxTasksPerDay: Math.min(10, Math.max(1, +e.target.value || 4)) })} />
+          </div>
+          <div>
+            <Label>Nghỉ giữa các block (phút)</Label>
+            <Input type="number" min={0} step={5} value={s.breakMin} onChange={(e) => s.set({ breakMin: Math.max(0, +e.target.value || 0) })} />
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Lịch tự động rải việc theo nhịp tới deadline: việc còn xa chỉ được vài buổi ~45 phút, việc sát hạn được ưu tiên và dồn thêm; giờ rảnh không cần thiết sẽ được để trống.
+        </p>
       </Section>
 
       <Section icon={<Timer />} title="Pomodoro">

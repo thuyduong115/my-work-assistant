@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { db, putMany } from '@/db/db'
-import { useTasks } from '@/db/hooks'
+import { useProjects, useTasks } from '@/db/hooks'
 import type { Task } from '@/db/types'
 import { useSettings } from '@/stores/settings'
 import { schedule } from './scheduler'
@@ -21,7 +21,17 @@ export async function runSchedule() {
   const tasks = (await db.tasks.toArray()).filter((t) => !t.deleted)
   const entries = (await db.timeEntries.toArray()).filter((e) => !e.deleted)
   const s = useSettings.getState()
-  const r = schedule(tasks, entries, { workHours: s.workHours, maxBlockMin: s.maxBlockMin, bufferPct: s.bufferPct, busy: busyBlocks(useGCal.getState().events) })
+  const skipProjects = new Set((await db.projects.toArray()).filter((p) => !p.deleted && p.status !== 'active').map((p) => p.id))
+  const r = schedule(tasks, entries, {
+    skipProjects,
+    workHours: s.workHours,
+    maxBlockMin: s.maxBlockMin,
+    bufferPct: s.bufferPct,
+    busy: busyBlocks(useGCal.getState().events),
+    dailyCapMin: s.dailyCapMin,
+    maxTasksPerDay: s.maxTasksPerDay,
+    breakMin: s.breakMin,
+  })
   const today = dayKey()
   const worked = new Set(entries.filter((e) => e.taskId).map((e) => e.taskId + '@' + dayKey(new Date(e.start))))
   const changed: (Partial<Task> & { id: string })[] = []
@@ -49,7 +59,8 @@ export async function runSchedule() {
 /** Re-plan automatically when the set of open tasks meaningfully changes */
 export function useAutoSchedule() {
   const tasks = useTasks()
-  const { autoSchedule, workHours, maxBlockMin, bufferPct } = useSettings()
+  const projects = useProjects()
+  const { autoSchedule, workHours, maxBlockMin, bufferPct, dailyCapMin, maxTasksPerDay, breakMin } = useSettings()
   const gEvents = useGCal((s) => s.events)
   const sig = tasks
     ? JSON.stringify([
@@ -57,6 +68,11 @@ export function useAutoSchedule() {
         workHours,
         maxBlockMin,
         bufferPct,
+        projects.map((p) => p.id + p.status),
+        dailyCapMin,
+        maxTasksPerDay,
+        breakMin,
+        dayKey(),
         busyBlocks(gEvents),
       ])
     : ''

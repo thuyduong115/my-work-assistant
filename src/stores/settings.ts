@@ -30,6 +30,10 @@ export interface Settings {
   supabase: { url: string; anonKey: string }
   pomodoro: { focus: number; short: number; long: number; longEvery: number; autoBreak: boolean; sound: boolean }
   dailyGoalMin: number
+  /** auto-scheduling: most minutes of task work per day, most different tasks per day, break between blocks */
+  dailyCapMin: number
+  maxTasksPerDay: number
+  breakMin: number
   reminders: Reminders
   /** warn when leaving the tab during a focus session */
   focusGuard: { enabled: boolean; graceSec: number }
@@ -66,6 +70,9 @@ export const useSettings = create<Settings>()(
       supabase: { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_KEY },
       pomodoro: { focus: 25, short: 5, long: 15, longEvery: 4, autoBreak: true, sound: true },
       dailyGoalMin: 120,
+      dailyCapMin: 300,
+      maxTasksPerDay: 4,
+      breakMin: 10,
       reminders: { enabled: true, beforeMin: 10, deadlines: true, rituals: true, morning: '07:30', evening: '21:30' },
       focusGuard: { enabled: true, graceSec: 30 },
       templates: [],
